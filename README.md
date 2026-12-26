@@ -34,3 +34,19 @@ This is an early symbolic-reading MVP, not a complete astrological chart engine.
 - Expand report sections and interpretation library
 - Add account settings, password reset and privacy/export controls
 - Add tests for date boundaries and numerology calculations
+
+## Deploy with your existing Cloudflare account
+
+This project is a Vite static site and is compatible with **Cloudflare Pages**.
+
+1. Sign in to your existing Cloudflare dashboard.
+2. Open **Workers & Pages** → **Create application** → **Pages** → **Connect to Git**.
+3. Select the GitHub repository `erossj23-cyber/zodiac`.
+4. Use these build settings:
+   - Production branch: `main`
+   - Framework preset: `Vite`
+   - Build command: `npm run build`
+   - Build output directory: `dist`
+5. Select **Save and Deploy**. Cloudflare Pages will build and publish the site, then automatically redeploy when new commits are pushed to `main`.
+
+No Cloudflare API token or secret is needed in this repository for the Git-connected Pages setup. Add the Supabase client values later under the Pages project's **Settings → Variables and Secrets** (names: `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY`), then trigger a new deployment. Do not add service-role keys to Pages build variables or browser code.
