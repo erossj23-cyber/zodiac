@@ -13,7 +13,7 @@ export function reduceNumber(n: number, keepMaster = true): number {
 export function makeReading(input: BirthInput): Reading {
   const [year,month,day] = input.date.split('-').map(Number)
   const sunSign = (day >= ([20,19,21,20,21,21,23,23,23,23,22,22][month-1] ?? 20) ? signs[month % 12][0] : signs[(month+11)%12][0])
-  const lifePath = reduceNumber(String(input.date).replaceAll('-','').split('').reduce((a,b)=>a+Number(b),0))
+  const lifePath = reduceNumber(String(input.date).replace(/-/g,'').split('').reduce((a: number,b: string)=>a+Number(b),0))
   const birthday = reduceNumber(day)
   const personalYear = reduceNumber(day + month + new Date().getFullYear())
   const archetypes: Record<number,string> = {1:'The Magician',2:'The High Priestess',3:'The Empress',4:'The Emperor',5:'The Hierophant',6:'The Lovers',7:'The Chariot',8:'Strength',9:'The Hermit',11:'Justice',22:'The Fool',33:'The Star'}
