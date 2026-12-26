@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { ArrowRight, Bookmark, BookOpen, CalendarDays, Check, ChevronRight, CircleUserRound, Compass, Crown, LockKeyhole, Moon, Sparkles, Stars, Sun, WandSparkles } from 'lucide-react'
 import { BirthInput, makeReading, Reading } from './lib/readings'
+import MemberDashboard from './MemberDashboard'
 import { cloudReady, supabase } from './lib/supabase'
 
 type Tab = 'overview' | 'numbers' | 'cycles' | 'reflection'
@@ -18,6 +19,7 @@ export default function App() {
   const [user,setUser] = useState<any>(null)
   const [message,setMessage] = useState('')
   const [busy,setBusy] = useState(false)
+  const [inside,setInside] = useState(false)
   useEffect(()=>{ try { setSaved(JSON.parse(localStorage.getItem('destiny-code-readings')||'[]')) } catch { setSaved([]) } },[])
   useEffect(()=>{ if(!supabase)return; supabase.auth.getSession().then(({data})=>setUser(data.session?.user||null)); const {data:{subscription}}=supabase.auth.onAuthStateChange((_e,s)=>setUser(s?.user||null)); return ()=>subscription.unsubscribe() },[])
   const update = (key:keyof BirthInput,value:string)=>setForm(f=>({...f,[key]:value}))
@@ -27,11 +29,12 @@ export default function App() {
   const auth = async(mode:'signin'|'signup')=>{if(!supabase){setMessage('Cloud accounts are not configured yet. Add your Supabase project settings to enable sign-in.');return}setBusy(true);setMessage('');const result=mode==='signup'?await supabase.auth.signUp({email,password}):await supabase.auth.signInWithPassword({email,password});setBusy(false);setMessage(result.error?.message|| (mode==='signup'?'Check your email to confirm your account.':'Signed in.'));if(!result.error){const {data}=await supabase.auth.getSession();setUser(data.session?.user||null)}}
   const signout=async()=>{await supabase?.auth.signOut();setUser(null);setMessage('Signed out.')}
   const localCount=useMemo(()=>saved.length,[saved])
+  if(inside) return <MemberDashboard user={user} reading={reading} saved={saved} onBack={()=>setInside(false)} onNewReading={()=>{setInside(false);setTimeout(()=>document.getElementById('birth-form')?.scrollIntoView({behavior:'smooth'}),50)}} />
   return <div className="app-shell">
-    <header className="topbar"><a className="brand" href="#"><span className="brand-mark"><Stars size={20}/></span><span>DESTINY<span className="gold"> CODE</span><small>YOUR COSMIC BLUEPRINT</small></span></a><div className="top-actions"><span className="status"><i/> {cloudReady?'CLOUD READY':'PERSONAL MODE'}</span>{user?<button className="ghost" onClick={signout}><CircleUserRound size={16}/>{user.email?.split('@')[0]} · Sign out</button>:<a className="ghost" href="#account"><LockKeyhole size={15}/> Private account</a>}</div></header>
+    <header className="topbar"><a className="brand" href="#"><span className="brand-mark"><Stars size={20}/></span><span>DESTINY<span className="gold"> CODE</span><small>YOUR COSMIC BLUEPRINT</small></span></a><div className="top-actions"><span className="status"><i/> {cloudReady?'CLOUD READY':'PERSONAL MODE'}</span><button className="ghost" onClick={()=>setInside(true)}>Preview member space <ArrowRight size={14}/></button>{user?<button className="ghost" onClick={signout}><CircleUserRound size={16}/>{user.email?.split('@')[0]} · Sign out</button>:<a className="ghost" href="#account"><LockKeyhole size={15}/> Private account</a>}</div></header>
     <main>
       <section className="hero"><div className="eyebrow"><span/> A PERSONAL COSMIC PROFILE <span/></div><h1>Your life has a<br/><em>cosmic language.</em></h1><p className="hero-copy">Explore the symbolic patterns connected to your birth — from your zodiac identity to the numbers and archetypes that invite deeper self-reflection.</p><div className="hero-orbit"><div className="orbit orbit-one"/><div className="orbit orbit-two"/><div className="orbit-core"><Moon size={37}/></div><span className="star s1">✦</span><span className="star s2">✧</span><span className="star s3">✦</span></div></section>
-      <section className="workspace"><div className="section-heading"><div><div className="eyebrow left">BEGIN WITH YOUR BIRTH DETAILS</div><h2>Decode your beginning</h2><p>Enter what you know. Birth time is optional for this first version.</p></div><div className="step">01 <span>/</span> 02</div></div>
+      <section className="workspace" id="birth-form"><div className="section-heading"><div><div className="eyebrow left">BEGIN WITH YOUR BIRTH DETAILS</div><h2>Decode your beginning</h2><p>Enter what you know. Birth time is optional for this first version.</p></div><div className="step">01 <span>/</span> 02</div></div>
         <div className="form-grid"><label>YOUR NAME<input value={form.name} onChange={e=>update('name',e.target.value)} placeholder="What should we call you?"/></label><label>DATE OF BIRTH<input type="date" value={form.date} onChange={e=>update('date',e.target.value)}/></label><label>TIME OF BIRTH <span className="optional">OPTIONAL</span><input type="time" value={form.time} onChange={e=>update('time',e.target.value)}/></label><label>PLACE OF BIRTH<input value={form.place} onChange={e=>update('place',e.target.value)} placeholder="City, country"/></label></div>
         <button className="primary-btn" onClick={create}><WandSparkles size={17}/> Generate my birth profile <ArrowRight size={17}/></button><p className="privacy-note"><LockKeyhole size={13}/> Your details stay in this browser unless you choose to save them to your account.</p>
       </section>
