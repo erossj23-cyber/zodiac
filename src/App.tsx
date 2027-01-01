@@ -20,16 +20,49 @@ export default function App() {
   const [message,setMessage] = useState('')
   const [busy,setBusy] = useState(false)
   const [inside,setInside] = useState(false)
-  useEffect(()=>{ try { setSaved(JSON.parse(localStorage.getItem('destiny-code-readings')||'[]')) } catch { setSaved([]) } },[])
+  const [cloudLoading,setCloudLoading] = useState(false)
+  const readLocal = ():Reading[] => { try { return JSON.parse(localStorage.getItem('destiny-code-readings')||'[]') } catch { return [] } }
+  useEffect(()=>{ setSaved(readLocal()) },[])
   useEffect(()=>{ if(!supabase)return; supabase.auth.getSession().then(({data})=>setUser(data.session?.user||null)); const {data:{subscription}}=supabase.auth.onAuthStateChange((_e,s)=>setUser(s?.user||null)); return ()=>subscription.unsubscribe() },[])
+  useEffect(()=>{
+    let active=true
+    if(!user||!supabase){setSaved(readLocal());setCloudLoading(false);return}
+    setCloudLoading(true)
+    supabase.from('readings').select('payload').eq('user_id',user.id).order('created_at',{ascending:false})
+      .then(({data,error})=>{
+        if(!active)return
+        if(error){setMessage('Could not load your cloud readings: '+error.message);setSaved(readLocal())}
+        else {
+          const cloud=(data||[]).map(row=>row.payload as Reading).filter(item=>item&&item.id)
+          const local=readLocal()
+          const merged=[...cloud,...local.filter(item=>!cloud.some(savedItem=>savedItem.id===item.id))]
+          setSaved(merged)
+        }
+      })
+      .finally(()=>{if(active)setCloudLoading(false)})
+    return ()=>{active=false}
+  },[user])
   const update = (key:keyof BirthInput,value:string)=>setForm(f=>({...f,[key]:value}))
   const create = ()=>{ if(!form.name.trim()||!form.date||!form.place.trim()){setMessage('Add your name, birth date and birthplace to create your profile.');return} const r=makeReading(form);setReading(r);setTab('overview');setMessage('Your birth profile has been created.'); }
   const persistLocal=(items:Reading[])=>{setSaved(items);localStorage.setItem('destiny-code-readings',JSON.stringify(items))}
-  const save = async()=>{ if(!reading)return; if(user&&supabase){const {error}=await supabase.from('readings').insert({user_id:user.id,payload:reading});setMessage(error?'Cloud save failed: '+error.message:'Saved privately to your account.');return} persistLocal([reading,...saved.filter(x=>x.id!==reading.id)]);setMessage('Saved in this browser. Sign in to sync privately across devices.')}
+  const save = async()=>{
+    if(!reading)return
+    if(user&&supabase){
+      setBusy(true)
+      const {error}=await supabase.from('readings').upsert({id:reading.id,user_id:user.id,payload:reading},{onConflict:'id'})
+      setBusy(false)
+      if(error){setMessage('Cloud save failed: '+error.message);return}
+      setSaved(items=>[reading,...items.filter(item=>item.id!==reading.id)])
+      setMessage('Saved privately to your account.')
+      return
+    }
+    persistLocal([reading,...saved.filter(x=>x.id!==reading.id)])
+    setMessage('Saved in this browser. Sign in to sync privately across devices.')
+  }
   const auth = async(mode:'signin'|'signup')=>{if(!supabase){setMessage('Cloud accounts are not configured yet. Add your Supabase project settings to enable sign-in.');return}setBusy(true);setMessage('');const result=mode==='signup'?await supabase.auth.signUp({email,password}):await supabase.auth.signInWithPassword({email,password});setBusy(false);setMessage(result.error?.message|| (mode==='signup'?'Check your email to confirm your account.':'Signed in.'));if(!result.error){const {data}=await supabase.auth.getSession();setUser(data.session?.user||null)}}
   const signout=async()=>{await supabase?.auth.signOut();setUser(null);setMessage('Signed out.')}
   const localCount=useMemo(()=>saved.length,[saved])
-  if(inside) return <MemberDashboard user={user} reading={reading} saved={saved} onBack={()=>setInside(false)} onNewReading={()=>{setInside(false);setTimeout(()=>document.getElementById('birth-form')?.scrollIntoView({behavior:'smooth'}),50)}} />
+  if(inside) return <MemberDashboard user={user} reading={reading} saved={saved} cloudEnabled={Boolean(user&&cloudReady)} cloudLoading={cloudLoading} onBack={()=>setInside(false)} onNewReading={()=>{setInside(false);setTimeout(()=>document.getElementById('birth-form')?.scrollIntoView({behavior:'smooth'}),50)}} />
   return <div className="app-shell">
     <header className="topbar"><a className="brand" href="#"><span className="brand-mark"><Stars size={20}/></span><span>DESTINY<span className="gold"> CODE</span><small>YOUR COSMIC BLUEPRINT</small></span></a><div className="top-actions"><span className="status"><i/> {cloudReady?'CLOUD READY':'PERSONAL MODE'}</span><button className="ghost" onClick={()=>setInside(true)}>Preview member space <ArrowRight size={14}/></button>{user?<button className="ghost" onClick={signout}><CircleUserRound size={16}/>{user.email?.split('@')[0]} · Sign out</button>:<a className="ghost" href="#account"><LockKeyhole size={15}/> Private account</a>}</div></header>
     <main>
@@ -39,7 +72,7 @@ export default function App() {
         <button className="primary-btn" onClick={create}><WandSparkles size={17}/> Generate my birth profile <ArrowRight size={17}/></button><p className="privacy-note"><LockKeyhole size={13}/> Your details stay in this browser unless you choose to save them to your account.</p>
       </section>
       {message&&<div className="notice" role="status">{message}</div>}
-      {reading&&<section className="report" id="report"><div className="report-head"><div><div className="eyebrow left">YOUR PERSONAL READING</div><h2>{reading.name}'s <em>Destiny Code</em></h2><p>{new Date(reading.date+'T12:00:00').toLocaleDateString(undefined,{year:'numeric',month:'long',day:'numeric'})} · {reading.place}</p></div><button className="save-btn" onClick={save}><Bookmark size={16}/> Save reading</button></div>
+      {reading&&<section className="report" id="report"><div className="report-head"><div><div className="eyebrow left">YOUR PERSONAL READING</div><h2>{reading.name}'s <em>Destiny Code</em></h2><p>{new Date(reading.date+'T12:00:00').toLocaleDateString(undefined,{year:'numeric',month:'long',day:'numeric'})} · {reading.place}</p></div><button className="save-btn" disabled={busy} onClick={save}><Bookmark size={16}/> Save reading</button></div>
         <nav className="tabs">{tabs.map(t=><button key={t.id} className={tab===t.id?'active':''} onClick={()=>setTab(t.id)}><t.icon size={15}/>{t.label}</button>)}</nav>
         {tab==='overview'&&<div className="report-grid"><article className="feature-card"><span className="card-kicker"><Sun size={14}/> WESTERN SUN SIGN</span><div className="big-symbol">☼</div><h3>{reading.sunSign}</h3><p>Your solar identity — a symbolic lens for exploring motivation, expression and the qualities you are learning to embody.</p></article><article className="feature-card"><span className="card-kicker"><Crown size={14}/> BIRTH ARCHETYPE</span><div className="big-symbol">✧</div><h3>{reading.archetype}</h3><p>A Major Arcana-inspired archetype connected to your Life Path number. Treat it as a reflection prompt, not a fixed label.</p></article><article className="wide-card"><span className="card-kicker">YOUR CORE THEME</span><h3>{reading.summary}</h3><p>Use this as a starting point for reflection. Your choices, circumstances and relationships matter more than any symbolic system.</p></article></div>}
         {tab==='numbers'&&<div className="number-grid"><NumberCard title="Life Path" value={reading.lifePath} detail="A numerology theme derived from your full birth date."/><NumberCard title="Birthday Number" value={reading.birthday} detail="A symbolic quality associated with the day you were born."/><NumberCard title="Birth Archetype" value={reading.archetype} detail="A Major Arcana-inspired reflection based on your Life Path."/></div>}
