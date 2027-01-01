@@ -49,9 +49,9 @@ export default function App() {
     if(!reading)return
     if(user&&supabase){
       setBusy(true)
-      const {error}=await supabase.from('readings').upsert({id:reading.id,user_id:user.id,payload:reading},{onConflict:'id'})
+      const {error}=await supabase.from('readings').insert({id:reading.id,user_id:user.id,payload:reading})
       setBusy(false)
-      if(error){setMessage('Cloud save failed: '+error.message);return}
+      if(error&&error.code!=='23505'){setMessage('Cloud save failed: '+error.message);return}
       setSaved(items=>[reading,...items.filter(item=>item.id!==reading.id)])
       setMessage('Saved privately to your account.')
       return
